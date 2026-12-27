@@ -1,4 +1,4 @@
-🚀 [**New Dataset Released !**](#-download-dataset)
+🚀 [**HDF5 Data Collection and Cleaning Script Released!**](#data-collection-and-cleaning)
 
 # EasyCarla-RL: A lightweight and beginner-friendly OpenAI Gym environment built on the CARLA simulator
 
@@ -57,6 +57,70 @@ This script demonstrates how to:
 - Step through the environment and receive observations, rewards, costs, and done signals
 
 Make sure your CARLA server is running before executing the demo.
+
+## Data Collection and Cleaning
+
+[collect_hdf5.py](collect_hdf5.py) records CARLA episodes, cleans the transitions, and checks the saved HDF5 file before you use it for training. Run the commands below from the repository root.
+
+### Collect a dataset
+
+If you already have EasyCarla installed, add the HDF5 dependency with `python -m pip install h5py==3.11.0`. For a new setup, follow [Installation](#installation). The collector was tested with Python 3.8, CARLA 0.9.13, and Gym 0.26.2.
+
+> [!WARNING]
+> Use a dedicated CARLA server. Collection reloads the map and clears vehicles, walkers, and sensors when resetting the environment. The default RPC port is `2000` on localhost. Traffic Manager uses port `8000`.
+
+Start the server, then try two short episodes in Town03.
+
+```bash
+python collect_hdf5.py --episodes 2 --max-steps 100 --vehicles 8 --output demo.hdf5
+```
+
+| Output | Contents |
+| --- | --- |
+| `demo.hdf5` | **Use this file for training.** It contains the verified transitions in the [dataset format](#dataset-structure-hdf5) below. |
+| `demo_raw.hdf5` | Original transitions, saved after each complete episode. Keep this file to resume collection. |
+| `demo_report.json` | Collection settings, row counts, reasons for removal, and sample indices of removed rows and added boundaries. |
+
+For a longer run, choose a fresh output name. The following example uses 100 background vehicles and a limit of 1,000 steps per episode, both defaults.
+
+```bash
+python collect_hdf5.py --episodes 100 --policy mixed --expert-ratio 0.8 --output train.hdf5
+```
+
+| `--policy` | How the collector chooses each action |
+| --- | --- |
+| `mixed` (default) | Use Traffic Manager with probability `--expert-ratio` (default 0.8), otherwise sample a random action. |
+| `expert` | Let CARLA Traffic Manager drive the ego vehicle. |
+| `random` | Independently sample throttle in [0, 1], steering in [−0.6, 0.6], and brake in [0, 0.3]. |
+| `legacy-mixed` | Choose expert control (40%), constant throttle with sinusoidal steering (30%), or random control (30%). |
+
+Use `--expert-first N` to start with N expert episodes before switching to the selected policy. The collector records the applied control and the actual next observation, including the last step. The seed controls Python and NumPy sampling. CARLA runs can still differ. Run `python collect_hdf5.py --help` for all options.
+
+### Resume collection
+
+Repeat the command with `--resume` and the same settings and output path. You can increase `--episodes` to set a new **total**. This example extends the 100-episode run to 150 episodes.
+
+```bash
+python collect_hdf5.py --episodes 150 --policy mixed --expert-ratio 0.8 --output train.hdf5 --resume
+```
+
+The script resumes from the last complete episode in `train_raw.hdf5` and refreshes the training file and report for that run. Without `--resume`, choose a new output path to avoid overwriting existing files.
+
+### Clean or check an existing file
+
+These commands run offline with NumPy and h5py. They do not start CARLA. The example uses the [downloadable dataset](#-download-dataset) as input and writes a separate training file.
+
+```bash
+python -m pip install numpy h5py
+python collect_hdf5.py --clean-only easycarla_offline_dataset.hdf5 --output cleaned.hdf5
+python collect_hdf5.py --check cleaned.hdf5
+```
+
+The cleaner checks all eight datasets and removes rows with NaN or infinity, invalid binary flags, out-of-range actions, or an entirely zero current or next observation. It keeps valid zero actions, rewards, costs, and padding.
+
+At a gap, the cleaner sets `done=True` on the last valid transition before the break and preserves its recorded next observation. This prevents unrelated trajectories from being joined. Treat `done` as a segment boundary that can also indicate a time limit or a data cutoff.
+
+`--check` is read-only and returns a nonzero exit code if validation fails. The original download has two missing episode boundaries. Cleaning that file restores both flags and retains all 1,114,451 transitions.
 
 ## Advanced Example: Evaluation with Diffusion Q-Learning
 
@@ -203,6 +267,7 @@ EasyCarla-RL/
 │   ├── utils/                    
 │   └── run_dql_in_carla.py    # Script to run a pretrained RL model
 ├── easycarla_demo.py          # Quick Start demo script (basic Gym-style environment interaction)
+├── collect_hdf5.py            # Collect, clean, and validate offline RL datasets
 ├── requirements.txt              
 ├── setup.py                      
 └── README.md                     

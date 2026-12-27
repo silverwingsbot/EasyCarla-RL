@@ -1,5 +1,6 @@
 gym<=0.26.2
 numpy==1.24.4
+h5py==3.11.0
 pandas==2.0.3
 torch==1.13.0+cu116
 torchaudio==0.13.0+cu116
