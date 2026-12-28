@@ -81,11 +81,13 @@ python collect_hdf5.py --episodes 2 --max-steps 100 --vehicles 8 --output demo.h
 | `demo_raw.hdf5` | Original transitions, saved after each complete episode. Keep this file to resume collection. |
 | `demo_report.json` | Collection settings, row counts, reasons for removal, and sample indices of removed rows and added boundaries. |
 
-For a longer run, choose a fresh output name. The following example uses 100 background vehicles and a limit of 1,000 steps per episode, both defaults.
+For a longer run, choose a fresh output name. This example uses 100 background vehicles and a limit of 1,000 steps per episode, both defaults.
 
 ```bash
 python collect_hdf5.py --episodes 100 --policy mixed --expert-ratio 0.8 --output train.hdf5
 ```
+
+For new runs, `--expert-ratio 0.8` gives each step in `mixed` mode an 80% probability of expert control. See [Dataset composition](#dataset-composition) for the published data.
 
 | `--policy` | How the collector chooses each action |
 | --- | --- |
@@ -120,7 +122,7 @@ The cleaner checks all eight datasets and removes rows with NaN or infinity, inv
 
 At a gap, the cleaner sets `done=True` on the last valid transition before the break and preserves its recorded next observation. This prevents unrelated trajectories from being joined. Treat `done` as a segment boundary that can also indicate a time limit or a data cutoff.
 
-`--check` is read-only and returns a nonzero exit code if validation fails. The original download has two missing episode boundaries. Cleaning that file restores both flags and retains all 1,114,451 transitions.
+`--check` is read-only and returns a nonzero exit code if validation fails. Running it on the [original download](#dataset-composition) before cleaning reports two missing episode boundaries.
 
 ## Advanced Example: Evaluation with Diffusion Q-Learning
 
@@ -140,9 +142,7 @@ This example demonstrates:
 
 ## 📥 Download Dataset
 
-This repository provides an offline dataset for training and evaluating RL agents in the EasyCarla-RL environment.
-
-This dataset includes over **7,000 trajectories** and **1.1 million timesteps**, collected from a mix of expert and random policies (with an **8:2 ratio** of expert to random), recorded in the Town03 map. The data is stored in **HDF5 format**.
+The **Town03** offline dataset contains **1,114,451 transitions** from **7,010 source episodes** for training and evaluating RL agents in EasyCarla-RL.
 
 You can download it from either of the following sources:
 
@@ -150,6 +150,20 @@ You can download it from either of the following sources:
 *  [Download from 百度网盘 (提取码: 2049)](https://pan.baidu.com/s/1yhCFzl4RFHzxfszebYnOIg?pwd=2049)
 
 Filename: `easycarla_offline_dataset.hdf5` Size: \~2.76 GB Format: HDF5
+
+### Dataset composition
+
+The table groups transitions by the collection mode recorded in the original episode filenames. Expert episodes were longer on average, so they account for a larger share of transitions than of episodes.
+
+| Source episode type | Episodes | Transitions in the published HDF5 |
+| --- | ---: | ---: |
+| Expert (`expert_episode_*`) | 872 (12.44%) | 841,927 (75.55%) |
+| Mixed (`mixed_episode_*`) | 6,138 (87.56%) | 272,524 (24.45%) |
+| **Total** | **7,010** | **1,114,451** |
+
+Mixed episodes combined autopilot, a simple controller with constant throttle and sinusoidal steering, and random actions. The original recordings did not store which controller selected each action, so the exact per-step share of each policy is unknown.
+
+The original cleaning pass removed 88 transitions with NaN actions from two expert episodes, including both final transitions. This explains why the download contains 7,008 `done=True` entries for 7,010 source episodes. [Cleaning the downloaded file](#clean-or-check-an-existing-file) restores both boundaries.
 
 ### Dataset Structure (HDF5)
 
